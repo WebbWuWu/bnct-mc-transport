@@ -31,6 +31,7 @@ QUICK = [
     ("check_p3",      "check_p3.py",     "P3：2.2233 MeV 光子穿 15 cm 水不撞的份额 vs exp(−Σ_tot d)（带自检）"),
     ("check_kn_te",   "check_kn_te.py",  "KT：⟨T⟩/E 现算 vs 闭式解、表 vs 现算、表的范围（带自检）"),
     ("check_geom",    "check_geom.py",   "M5 G-1：三种面的距离 / 法向 / sense vs 不解方程的射线法 + 手算（带自检；11/28 加）"),
+    ("check_region",  "check_region.py", "M5 G-2 前半：区域表达式解析 + 求值 vs 手写布尔式 / 德摩根 / 写错必停 / 真实的面（带自检；11/29 加）"),
 ]
 SLOW = [
     ("check_kerma",     "check_kerma.py",     "K0–K2：按核素 kerma（径迹）vs 碰撞估计 / 逐道 Q 值"),
