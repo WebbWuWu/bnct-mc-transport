@@ -128,12 +128,19 @@ class Leaf:
         self.sign=sign
     def value(self, surfs, x, y, z, u, v, w):
         return sense_of(surfs[self.surf_id],x,y,z,u,v,w)==self.sign
+    def leaves(self,flip,out):
+        if flip==False:
+            out.append((self.surf_id,self.sign))
+        else:
+            out.append((self.surf_id,-self.sign))
 
 class Not:
     def __init__(self,child):
         self.child=child
     def value(self, surfs, x, y, z, u, v, w):
         return not self.child.value( surfs, x, y, z, u, v, w)
+    def leaves(self,flip,out):
+        self.child.leaves(not flip,out)
     
 class And:
     def __init__(self,left,right):
@@ -141,13 +148,19 @@ class And:
         self.right=right
     def value(self, surfs, x, y, z, u, v, w):
         return self.left.value(surfs, x, y, z, u, v, w) and self.right.value(surfs, x, y, z, u, v, w)
-
+    def leaves(self,flip,out):
+        self.left.leaves(flip,out)
+        self.right.leaves(flip,out)
+    
 class Or:
     def __init__(self,left,right):
         self.left=left
         self.right=right
     def value(self, surfs, x, y, z, u, v, w):
         return self.left.value(surfs, x, y, z, u, v, w) or self.right.value(surfs, x, y, z, u, v, w)
+    def leaves(self,flip,out):
+        self.left.leaves(flip,out)
+        self.right.leaves(flip,out)
 
 def parse_unit(tokens):
     assert tokens,"表达式在这里断了：还缺一个单项"
@@ -190,6 +203,52 @@ def parse_region(text):
     assert not tokens,f"区域表达式 {text} 读完还剩 {tokens}：多了右括号，或者两个单项之间少了 & / |"
     return node
 
+class Cell:
+    def __init__(self,region_text,mat,volume,is_void):
+        self.text=region_text
+        self.region=parse_region(region_text)
+        self.mat=mat
+        self.volume=volume
+        self.is_void=is_void
+        if is_void==True:
+            assert mat is None,"cell=%s真空里没有材料"%self.text
+        else:
+            assert mat=="water","cell%s的材料只能是 water（M5 只允许水），读到%s"%(self.text,self.mat)
+    def contains(self,surfs,x,y,z,u,v,w):
+        return self.region.value(surfs,x,y,z,u,v,w)
+
+def find_cell_all(cells,surfs,x,y,z,u,v,w):
+    hits=[]
+    for i,cell in enumerate(cells):
+        if cell.contains(surfs,x,y,z,u,v,w):
+            hits.append(i)
+    assert len(hits) == 1, f"找 cell：点 ({x}, {y}, {z})、方向 ({u}, {v}, {w}) 落在 {len(hits)} 个 cell 里（编号 {hits}），应该恰好 1 个；0 个 = 几何有空隙或粒子迷路，2 个以上 = 几何重叠"
+    return hits[0]    
+
+def build_neighbors(cells):
+    neighbors={}
+    for i,cell in enumerate(cells):
+        out=[]
+        cell.region.leaves(False,out)
+        for s,sg in out:
+            if s not in neighbors:
+                neighbors[s]={1:[],-1:[]}
+            if i not in neighbors[s][sg]:
+                neighbors[s][sg].append(i)
+    return neighbors
+
+def find_cell_next(cells,surfs,neighbors,s,x,y,z,u,v,w):
+    side=sense_of(surfs[s],x,y,z,u,v,w)
+    hits=[]
+    for i in neighbors[s][side]:
+        if cells[i].contains(surfs,x,y,z,u,v,w):
+            hits.append(i)
+    if len(hits)==1:
+        return hits[0],False
+    else:
+        print(f"[保险] 穿过面 {s} 进入 {side:+d} 侧：邻居表列的 {neighbors[s][side]} 里找到 {len(hits)} 个，退回全部找一遍；点 ({x}, {y}, {z})、方向 ({u}, {v}, {w})")
+        return find_cell_all(cells,surfs,x,y,z,u,v,w),True    
+
 if __name__=="__main__":
     print(tokenize("-1&(+2|~-3)"))
     surfs = {1: Sphere(0.0, 0.0, 0.0, 3.0), 2: ZPlane(0.8)}
@@ -207,4 +266,25 @@ if __name__=="__main__":
     t3 = parse_or(tokenize("-1 & +2"))
     print(t3.value(surfs, 1.0, 0.5, 1.2, 0.0, 0.6, 0.8))
     print(type(parse_region("~(-1 | +2) & -3")).__name__)
-    parse_region("-1 +2")
+    out=[]
+    node=parse_region("~(-4|+7)&-5")
+    node.leaves(False,out)
+    print(out)
+    surfs2={
+        4:ZPlane(2.0),
+        5:ZPlane(5.0),
+        7:ZPlane(9.0),
+    }
+    c=Cell("+4 & -5", "water", 3.0, False)
+    print(c.contains(surfs2, 0.3, -0.2, 6.1, 0.0, 0.6, 0.8))
+    cells = [Cell("-4 | +7", None, 0.0, True), Cell("+4 & -5", "water", 3.0, False),
+             Cell("+5 & -7", "water", 4.0, False)]
+    print(find_cell_all(cells, surfs2, 0.3, -0.2, 5.0, 0.0, 0.6, 0.8))
+    print(build_neighbors(cells))
+    nb = build_neighbors(cells)
+    print(find_cell_next(cells, surfs2, nb, 5, 0.3, -0.2, 5.0, 0.0, 0.6, 0.8))
+    print(find_cell_next(cells, surfs2, nb, 5, 0.3, -0.2, 5.0, 0.0, -0.6, -0.8))
+    print(find_cell_next(cells, surfs2, nb, 7, 0.3, -0.2, 9.0, 0.0, 0.6, 0.8))
+    nb_bad = build_neighbors(cells)
+    nb_bad[5][1] = [1]
+    print(find_cell_next(cells, surfs2, nb_bad, 5, 0.3, -0.2, 5.0, 0.0, 0.6, 0.8))
