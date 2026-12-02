@@ -1,17 +1,68 @@
 import math
 import numpy as np
 from rng import lcg,jump,S
-from transport import prepare_nuclides,make_cdf,make_tallies,start_history,lookup_xs,collide,end_history,Max
+from transport import prepare_nuclides,make_cdf,make_tallies,start_history,lookup_xs,collide,end_history,Max,score_layers,finish
 from geometry import find_cell_all,build_neighbors,find_cell_next
+from photon import load_photon,emit_photons
+
+def make_cell_tally(nuclides, n_cells):
+    nucs={}
+    for nuc in nuclides:
+        nucs[nuc["name"]]=np.zeros(n_cells)
+    return {
+        "track":np.zeros(n_cells),
+        "B_r":np.zeros(n_cells),
+        "B_c":np.zeros(n_cells),
+        "N_ar":np.zeros(n_cells),
+        "a_g":np.zeros(n_cells),
+        "gH":np.zeros(n_cells),
+        "gB":np.zeros(n_cells),
+        "kerma":nucs,
+        "Dg_t":np.zeros(n_cells),
+        "Dg_c":np.zeros(n_cells),
+    }
+    
+def score_cell(ch, cell, ell, wt, xs):
+    tl=wt*ell
+    ch["track"][cell]+=tl
+    ch["B_r"][cell]+=tl*xs["B_reac"]
+    ch["B_c"][cell]+=tl*xs["B_con"]
+    ch["N_ar"][cell]+=tl*xs["N_coe"]
+    ch["a_g"][cell]+=tl*xs["a_coe"]
+    ch["gH"][cell]+=tl*xs["gH_coe"]
+    ch["gB"][cell]+=tl*xs["gB_coe"]
+    for name in xs["kerco"].keys():
+        ch["kerma"][name][cell] += tl * xs["kerco"][name]
+
+def add_cells(ch,c_sum,c_sq):
+    keys=["track","B_r","B_c","N_ar","a_g","gH","gB","Dg_t","Dg_c"]
+    for key in keys:
+        c_sum[key] += ch[key]
+        c_sq[key] += ch[key] ** 2
+    for name in ch["kerma"]:
+        c_sum["kerma"][name] += ch["kerma"][name]
+        c_sq["kerma"][name]+= ch["kerma"][name]**2
+
+def run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal):
+    for site in hist["gsites"]:
+        assert "cell" in site, f"碰撞点 ({site['x']}, {site['y']}, {site['z']}) 没记 cell —— run_geom 里补 cell 的 if 是不是放在了 if not alive: break 后面"
+        n=emit_photons(site,hist,rng)
+        for g in hist["pstack"][len(hist["pstack"]) - n:]:
+            g["x"]=site["x"]
+            g["y"]=site["y"]
+            g["cell"]=site["cell"]
+            gtal["e_emit"] += g["wt"] * g["E"]
+    while hist["pstack"]:
+        g = hist["pstack"].pop()
+        track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal)
+        
 
 def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, src=None, implicit=False, thermal=None, angle=None, gamma=False):
     assert len(order) == len(nuclides)
 
     for i in range(len(nuclides)):
         assert len(order[i]) == len(nuclides[i]["XS"])
-    
-    assert gamma==False,"光子三维化是 ⑥，run_geom 现在只跑中子"
-    
+        
     idx=prepare_nuclides(nuclides)
     rng=lcg(seed)
     edges=None
@@ -20,6 +71,10 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
         edges,shares=src
         cdf=make_cdf(shares)
     tal=make_tallies(nuclides,NL)
+    if gamma:
+        pho=load_photon()
+    else:
+        pho=None
     dz=d/NL
     neighbors=build_neighbors(cells)
     
@@ -33,16 +88,19 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
                 ids.append(sid)
         cell_surfs.append(ids)
     
-    trk=np.zeros(len(cells))
+    c_sum = make_cell_tally(nuclides, len(cells))
+    c_sq = make_cell_tally(nuclides, len(cells))
     n_leak={}
+    w_leak={}
+    gtal = {"e_emit": 0.0, "e_leak": {}}
     n_fb=0
     n_tie=0
-    n_sd=0
     
     for i in range(N):
         rng.state=jump(seed,i*S)
         rng.n=0
         p, hist = start_history(nuclides, NL, src_pos[2], E_src, src, edges, cdf, rng)
+        ch = make_cell_tally(nuclides, len(cells))
         p["x"]=src_pos[0]
         p["y"]=src_pos[1]
         cell=find_cell_all(cells,surfs,p["x"],p["y"],p["z"],p["u"],p["v"],p["w"])
@@ -60,41 +118,51 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
                 if t<d_surf:
                     d_surf=t
                     s_hit=sid
+            z0=p["z"]
             if abs(s - d_surf) < 1e-12 * s:
                 n_tie+=1
             if s<d_surf:
                 p["x"]=p["x"]+s*p["u"]
                 p["y"]+=s*p["v"]
                 p["z"]= p["z"]+s*p["w"]
-                trk[cell]+=p["wt"]*s
+                score_cell(ch, cell, s, p["wt"], xs)
+                z_end = min(max(p["z"], 0.0), d)
+                score_layers(z0, z_end, s, p["w"], p["wt"], xs, hist, dz, NL)
+                hist["tol_sigt_s"] += xs["Sigma_t"] * s
                 surf_on=None
                 k_hit = min(int(p["z"]/dz), len(hist["D_H"]) - 1)
+                n_site = len(hist["gsites"])
                 alive = collide(p, xs, hist, tal, nuclides, order, rng, implicit, k_hit, thermal, angle, gamma)
+                if len(hist["gsites"]) > n_site:
+                    hist["gsites"][-1]["cell"] = cell
                 if not alive:
                     break
             else:
                 p["x"]=p["x"]+d_surf*p["u"]
                 p["y"]+=d_surf*p["v"]
                 p["z"]= p["z"]+d_surf*p["w"]
-                trk[cell] += p["wt"] * d_surf
+                score_cell(ch, cell, d_surf, p["wt"], xs)
+                z_end = min(max(p["z"], 0.0), d)
+                score_layers(z0, z_end, d_surf, p["w"], p["wt"], xs, hist, dz, NL)
+                hist["tol_sigt_s"] += xs["Sigma_t"] * d_surf
                 surf_on = s_hit
                 cell, used = find_cell_next(cells, surfs, neighbors, s_hit,p["x"],p["y"],p["z"],p["u"],p["v"],p["w"])
                 if used:
                     n_fb+=1
                 if cells[cell].is_void:
                     n_leak[s_hit]=n_leak.get(s_hit,0)+1
+                    tal["n_T"] += 1
+                    tal["nt_w"] += p["wt"]
+                    w_leak[s_hit] = w_leak.get(s_hit, 0.0) + p["wt"]
                     break
         else:
-            n_sd+=1
+            tal["n_sd"] += 1
+        if gamma:
+            run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal)
         end_history(tal, hist, nuclides, NL)
+        add_cells(ch, c_sum, c_sq)
         assert rng.n < S, "第 %d 条历史（中子 ）用了 %d 个随机数，超过段长 S = %d —— 会用到下一条历史的段，历史不独立了" % (i, rng.n, S)
         
-    
-    return {
-        "trk":trk,
-        "n_leak":n_leak,
-        "n_fb":n_fb,
-        "n_tie":n_tie,
-        "n_sd":n_sd,
-        "tal":tal
-    }
+    res = finish(tal, N, dz)
+    res.update({"c_sum": c_sum,"c_sq": c_sq,"n_leak": n_leak,"w_leak": w_leak,"n_fb": n_fb,"n_tie": n_tie,"e_emit_g": gtal["e_emit"],"e_leak_g": gtal["e_leak"]})
+    return res
