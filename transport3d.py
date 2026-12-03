@@ -1,9 +1,10 @@
 import math
 import numpy as np
-from rng import lcg,jump,S
-from transport import prepare_nuclides,make_cdf,make_tallies,start_history,lookup_xs,collide,end_history,Max,score_layers,finish
+from rng import lcg,jump,S,isotropic_direction
+from transport import prepare_nuclides,make_cdf,make_tallies,start_history,lookup_xs,collide,end_history,Max,score_layers,finish,rotate_dir
 from geometry import find_cell_all,build_neighbors,find_cell_next
-from photon import load_photon,emit_photons
+from photon import load_photon,emit_photons,photon_sigma,mu_tr,E_CUT_G,track_layer,ME_C2,sample_kn_mu,pick_coh_elem,sample_coh_mu
+
 
 def make_cell_tally(nuclides, n_cells):
     nucs={}
@@ -42,6 +43,107 @@ def add_cells(ch,c_sum,c_sq):
     for name in ch["kerma"]:
         c_sum["kerma"][name] += ch["kerma"][name]
         c_sq["kerma"][name]+= ch["kerma"][name]**2
+        
+def track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal):
+    cell=g["cell"]
+    surf_on=None
+    while True:
+        if g["E"]<E_CUT_G:
+            k=min(int(g["z"]/dz),NL-1)
+            hist["Dg_c"][k]+=g["wt"] * g["E"]
+            hist["Dg_t"][k]+=g["wt"] * g["E"]
+            ch["Dg_c"][cell]+=g["wt"] * g["E"]
+            ch["Dg_t"][cell]+=g["wt"] * g["E"]
+            return 
+        sig = photon_sigma(pho, nuclides, g["E"])
+        s=-math.log(1-rng.random())/sig["tot"]
+        mt = mu_tr(sig, g["E"], pho)
+        d_surf=math.inf
+        s_hit=None
+        for sid in cell_surfs[cell]:
+            t = surfs[sid].distance(g["x"],g["y"],g["z"],g["u"],g["v"],g["w"],sid==surf_on)
+            if t<d_surf:
+                d_surf=t
+                s_hit=sid
+        if s<d_surf:
+            z0=g["z"]
+            g["x"]+=s*g["u"]
+            g["y"]+=s*g["v"]
+            g["z"]+=s*g["w"]
+            z_end=min(max(0,g["z"]),d)
+            val=g["wt"]*mt*g["E"]
+            track_layer(hist["Dg_t"],z0,z_end,g["w"],s,val,dz,NL)
+            ch["Dg_t"][cell]+=g["wt"] * mt * g["E"] * s
+            surf_on=None
+            x=rng.random()*sig["tot"]
+            if x<sig["pe"]:#光电
+                k=int(g["z"]/dz)
+                k=min(k,NL-1)
+                hist["Dg_c"][k]+=g["wt"]*g["E"]
+                ch["Dg_c"][cell] +=g["wt"]*g["E"]
+                return 
+            elif x<sig["pe"]+sig["incoh"]:
+                mu=sample_kn_mu(g["E"],rng)
+                E_new=g["E"]/(1+(g["E"]/ME_C2)*(1-mu))
+                k=int(g["z"]/dz)
+                k=min(k,NL-1)
+                hist["Dg_c"][k]+=g["wt"]*(g["E"]-E_new)
+                ch["Dg_c"][cell] +=g["wt"]*(g["E"]-E_new)
+                g["E"]=E_new
+                phi=2*math.pi*rng.random()
+                g["u"],g["v"],g["w"]=rotate_dir(g["u"],g["v"],g["w"],mu,phi)
+                
+            elif x<sig["pe"]+sig["incoh"]+sig["coh"]:#相干
+                elem=pick_coh_elem(pho,nuclides,g["E"],sig["coh"],rng)
+                mu=sample_coh_mu(pho[elem],g["E"],rng)
+                phi=2*math.pi*rng.random()
+                g["u"],g["v"],g["w"]=rotate_dir(g["u"],g["v"],g["w"],mu,phi)
+                
+            else:#电子对
+                k=int(g["z"]/dz)
+                k=min(k,NL-1)
+                hist["Dg_c"][k]+=g["wt"]*(g["E"]-2*ME_C2)
+                ch["Dg_c"][cell] +=g["wt"]*(g["E"]-2*ME_C2)
+                u,v,w=isotropic_direction(rng)
+                dirc1={
+                    "z":g["z"],
+                    "u":u,
+                    "v":v,
+                    "w":w,
+                    "E":ME_C2,
+                    "wt":g["wt"],
+                    "x": g["x"],
+                    "y": g["y"],
+                    "cell": cell,
+                }
+                hist["pstack"].append(dirc1)
+                dirc2={
+                        "z":g["z"],
+                        "u":-u,
+                        "v":-v,
+                        "w":-w,
+                        "E":ME_C2,
+                        "wt":g["wt"],
+                        "x": g["x"],
+                        "y": g["y"],
+                        "cell": cell,  
+                        }
+                hist["pstack"].append(dirc2)
+                return 
+        else:
+            z0=g["z"]
+            g["x"]+=d_surf*g["u"]
+            g["y"]+=d_surf*g["v"]
+            g["z"]+=d_surf*g["w"]
+            z_end=min(max(0,g["z"]),d)
+            val=g["wt"]*mt*g["E"]
+            track_layer(hist["Dg_t"],z0,z_end,g["w"],d_surf,val,dz,NL)
+            ch["Dg_t"][cell]+=g["wt"] * mt * g["E"] * d_surf
+            surf_on=s_hit
+            cell, used = find_cell_next(cells, surfs, neighbors, s_hit, g["x"], g["y"], g["z"], g["u"], g["v"], g["w"])
+            if cells[cell].is_void:
+                gtal["e_leak"][s_hit]=gtal["e_leak"].get(s_hit,0.0)+g["wt"]*g["E"]
+                return 
 
 def run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal):
     for site in hist["gsites"]:
