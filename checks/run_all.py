@@ -53,6 +53,7 @@ SLOW = [
     ("check_g5",        "check_g5.py",        "M4 G5：生出来的光子总权重 vs 径迹长度 γ 计数（配对，约 3–4 分钟；11/11 加）"),
     ("check_p4",        "check_p4.py",        "M4 P4：同一次模拟里 Dg_t（径迹）vs Dg_c（碰撞），配对；约 4–6 分钟（11/24 加）"),
     ("check_p6",        "check_p6.py",        "M4 P6：光子单独 vs OpenMC（读 openmc_photon_*.json，现跑 30 万光子 + 自检；约 5 分钟；11/25 加）"),
+    ("check_T2",        "check_T2.py",        "T2：水圆柱 60 cell + 盘源 cos³ vs OpenMC（读 t2_N20000_* 和 openmc_T2.json）：保险 / 漏出面 / 光子能量账精确，6 个量逐 cell 和总量，按面漏出（带自检 4 个；几秒；12/6 加）"),
     ("check_p7",        "check_p7.py",        "M4 P7：中子—光子耦合 vs OpenMC（读 coupled_SA_* 和 openmc_coupled_*.json，自检现跑；约 7 分钟；11/25 加）"),
 ]
 # 不放进来的：check_L07_2（5–10 分钟）、check_L08_1_3（3–10 分钟）、check_L09_2 / check_L09_se（只能在 WSL 跑）、
