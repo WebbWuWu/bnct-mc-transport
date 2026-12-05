@@ -158,8 +158,22 @@ def run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs,
         g = hist["pstack"].pop()
         track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal)
         
+def sample_disk(R,rng):
+    xi1=rng.random()
+    xi2=rng.random()
+    return R*math.sqrt(xi1)*math.cos(2*math.pi*xi2),R*math.sqrt(xi1)*math.sin(2*math.pi*xi2)
 
-def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, src=None, implicit=False, thermal=None, angle=None, gamma=False):
+def sample_cosn_dir(n,rng):
+    xi=rng.random()
+    mu=(1-xi)**(1/(n+1))
+    phi=2*math.pi*rng.random()
+    sin_theta=math.sqrt(1-mu**2)
+    u=sin_theta*math.cos(phi)
+    v=sin_theta*math.sin(phi)
+    w=mu
+    return u,v,w
+
+def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, src=None, implicit=False, thermal=None, angle=None, gamma=False,src_R=None,src_n=None):
     assert len(order) == len(nuclides)
 
     for i in range(len(nuclides)):
@@ -205,6 +219,12 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
         ch = make_cell_tally(nuclides, len(cells))
         p["x"]=src_pos[0]
         p["y"]=src_pos[1]
+        if src_R is not None:
+            dx,dy=sample_disk(src_R,rng)
+            p["x"]+=dx
+            p["y"]+=dy
+        if src_n is not None:
+            p["u"],p["v"],p["w"]=sample_cosn_dir(src_n,rng)
         cell=find_cell_all(cells,surfs,p["x"],p["y"],p["z"],p["u"],p["v"],p["w"])
         assert not cells[cell].is_void,f"源点 ({p['x']}, {p['y']}, {p['z']}) 落在外部真空 cell（编号 {cell}）里，源放错了"
         surf_on=None
