@@ -33,9 +33,11 @@ QUICK = [
     ("check_geom",    "check_geom.py",   "M5 G-1：三种面的距离 / 法向 / sense vs 不解方程的射线法 + 手算（带自检；11/28 加）"),
     ("check_region",  "check_region.py", "M5 G-2 前半：区域表达式解析 + 求值 vs 手写布尔式 / 德摩根 / 写错必停 / 真实的面（带自检；11/29 加）"),
     ("check_cell",    "check_cell.py",   "M5 G-2 后半：找 cell / 邻居表 / 穿面 vs 手写布尔式和手写表，保险 0 次，空隙重叠必停（带自检；11/30 加）"),
+    ("check_G3",      "check_G3.py",     "M5 G-3：cell 体积 手给的 V vs 撒点估（T1b 的 30 个 cell + 球/圆柱有限几何 + T2 水圆柱 60 个 cell；逐 cell |z| ≤ 4 一个不许不过；撒点顺带扫空隙重叠；带自检 6 个；约 1 分钟；12/5 加）"),
     ("check_T1a",     "check_T1a.py",    "M5 T1a（中子）：一个水 cell 的平板 + z 网格 run_geom vs run_slab 同种子：去向、D_H 逐位，径迹类逐层 < 1e-12，按 cell vs 每条历史总量（模拟 + 隐式，带自检 8 个；12/2 加，取代 12/1 的预演版）"),
     ("check_T1a_photon", "check_T1a_photon.py", "M5 T1a（光子）：单 cell 平板 gamma=True vs run_slab 同种子：中子那半照过、Dg_c 逐层逐位、Dg_t 逐层 < 1e-12、按 cell vs 逐层、光子能量账 < 1e-12（模拟 + 隐式，带自检 7 个；12/4 加）"),
     ("check_T1b",     "check_T1b.py",    "M5 T1b：30 个 cell 的平板 run_geom vs run_slab 不同种子（隐式，gamma=True，各 1 万条）：漏出只走外面、保险 0 次、按 cell == 按层、逐 cell |z| ≤ 3、总量种子散布 |z| ≤ 3、光子能量账（带自检 6 个；约 1.5 分钟；12/4 加）"),
+    ("check_src_disk", "check_src_disk.py", "T2 S-1：盘源 sample_disk（⟨r²⟩=R²/2、r<R/2 占 1/4、χ²）+ cosⁿ 方向 sample_cosn_dir（⟨w⟩、⟨1/w⟩ → J/φ、χ²、单位向量、每次 2 个随机数；n=3 和 n=1）（带自检 5 个；12/5 加）"),
 ]
 SLOW = [
     ("check_kerma",     "check_kerma.py",     "K0–K2：按核素 kerma（径迹）vs 碰撞估计 / 逐道 Q 值"),
