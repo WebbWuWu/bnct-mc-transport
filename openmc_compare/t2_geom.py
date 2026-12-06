@@ -60,3 +60,31 @@ def build_t2(v_in=None, v_out=None):
         cells.append(Cell(f"+{CYL_IN} & -{CYL_OUT} & +{PLANE0 + k} & -{PLANE0 + k + 1}", "water", v_out, False))
     cells.append(Cell(f"+{CYL_OUT} | -{FACE_BOTTOM} | +{FACE_TOP}", None, 0.0, True))
     return cells, surfs
+
+
+# ------------------------------------------------------------
+#  体素网格（三维后续 ②，Claude 2026-12-06 加；框架：项目文档\框架与小结\体素框架_切片图_2026-12-06.md 第 2 问）
+#  罩住整个水圆柱的外接方盒：x、y ∈ [−10, 10]，z ∈ [0, 15]；格宽 0.5 cm → 40 × 40 × 30 = 4.8 万格。
+#  我们这边 run_geom(…, mesh=MESH)、OpenMC 的 RegularMesh、判据、画图都从这里取。
+#  z 方向格宽 = 层厚 DZ：体素的 z 格面和 T2 的 30 个层面重合 → 判据 V-0②（每层体素和 = 那一层内环 + 外环 cell）才成立。
+# ------------------------------------------------------------
+MESH_H = 0.5
+MESH_LO = (-R_OUT, -R_OUT, 0.0)
+MESH_N = (int(round(2 * R_OUT / MESH_H)), int(round(2 * R_OUT / MESH_H)), int(round(H / MESH_H)))
+MESH_HI = tuple(MESH_LO[i] + MESH_N[i] * MESH_H for i in range(3))
+MESH = {"lo": MESH_LO, "h": MESH_H, "n": MESH_N}
+assert MESH_N == (40, 40, 30) and abs(MESH_H - DZ) < 1e-12, "网格改了以后，V-0② 要求 z 格宽 = 层厚，先核这一条"
+
+
+def vox_inside():
+    """(40, 40) 的 True / False：这一列体素整个在水圆柱里（xy 四个角都在 r ≤ R_OUT 以内；圆是凸的，四角在里面整格就在里面）。
+    切片图只画 True 的格（框架第 10 问丙）；被圆柱面切到的留白。"""
+    import numpy as np
+    edges = [MESH_LO[0] + i * MESH_H for i in range(MESH_N[0] + 1)]
+    ok = np.zeros(MESH_N[:2], dtype=bool)
+    for i in range(MESH_N[0]):
+        for j in range(MESH_N[1]):
+            xs = (edges[i], edges[i + 1])
+            ys = (MESH_LO[1] + j * MESH_H, MESH_LO[1] + (j + 1) * MESH_H)
+            ok[i, j] = all(x * x + y * y <= R_OUT * R_OUT + 1e-12 for x in xs for y in ys)
+    return ok

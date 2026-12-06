@@ -38,6 +38,8 @@ QUICK = [
     ("check_T1a_photon", "check_T1a_photon.py", "M5 T1a（光子）：单 cell 平板 gamma=True vs run_slab 同种子：中子那半照过、Dg_c 逐层逐位、Dg_t 逐层 < 1e-12、按 cell vs 逐层、光子能量账 < 1e-12（模拟 + 隐式，带自检 7 个；12/4 加）"),
     ("check_T1b",     "check_T1b.py",    "M5 T1b：30 个 cell 的平板 run_geom vs run_slab 不同种子（隐式，gamma=True，各 1 万条）：漏出只走外面、保险 0 次、按 cell == 按层、逐 cell |z| ≤ 3、总量种子散布 |z| ≤ 3、光子能量账（带自检 6 个；约 1.5 分钟；12/4 加）"),
     ("check_src_disk", "check_src_disk.py", "T2 S-1：盘源 sample_disk（⟨r²⟩=R²/2、r<R/2 占 1/4、χ²）+ cosⁿ 方向 sample_cosn_dir（⟨w⟩、⟨1/w⟩ → J/φ、χ²、单位向量、每次 2 个随机数；n=3 和 n=1）（带自检 5 个；12/5 加）"),
+    ("check_mesh_split", "check_mesh_split.py", "体素 V-1：切段 split_mesh 手算 5 例（起点在格面上、掠射、斜穿棱）+ 随机 2 万段 Σℓ = ℓ、小段端点在所记格子里（带自检 3 个；几秒；12/6 加）"),
+    ("check_V0",      "check_V0.py",     "体素 V-0：同种子开 / 关体素 cell 逐位，4.8 万格总和 = cell 总和、每层体素和 = 内环 + 外环（精确；带自检 3 个；约 3–5 分钟；12/6 加）"),
 ]
 SLOW = [
     ("check_kerma",     "check_kerma.py",     "K0–K2：按核素 kerma（径迹）vs 碰撞估计 / 逐道 Q 值"),
