@@ -43,6 +43,20 @@ T2_TALLIES=[
     ("T2 leakage",	[]	,"current",	["neutron"]),
 ]
 
+MESH_TALLIES=[
+    ("T2 mesh H1 heating",["H1"]	,"heating"	,["neutron"]),
+    ("T2 mesh O16 heating",	["O16"]	,"heating"	,["neutron"]),
+    ("T2 mesh B10 heating"	,["B10"]	,"heating"	,["neutron"]),    
+    ("T2 mesh photon heating",	[],	"heating",	["photon", "electron", "positron"]),
+]
+
+def t2_mesh_filter():
+    mesh=openmc.RegularMesh()
+    mesh.lower_left=TG.MESH_LO
+    mesh.upper_right=TG.MESH_HI
+    mesh.dimension = TG.MESH_N
+    return openmc.MeshFilter(mesh)
+
 def t2_tallies(cells):
     CellFilter=openmc.CellFilter(cells)
     SurfaceFilter=openmc.SurfaceFilter([TG.FACE_BOTTOM, TG.FACE_TOP, TG.FACE_SIDE])
@@ -59,11 +73,24 @@ def t2_tallies(cells):
         ts.append(t)
     return ts
 
-def run_t2(inp,batch,n_bat,mat,seed):
+def t2_mesh_tallies(mfilter):
+    Tal=openmc.Tallies()
+    for name,nuc,score,particle in MESH_TALLIES:
+        t=openmc.Tally(name=name)
+        t.filters=[mfilter,openmc.ParticleFilter(particle)]
+        if len(nuc)!=0:
+            t.nuclides=nuc
+        t.scores=[score]
+        Tal.append(t)
+    return Tal
+
+def run_t2(inp,batch,n_bat,mat,seed,mesh=False):
     os.makedirs(inp,exist_ok=True)
     material=openmc.Materials([mat])
     geo,cells=t2_geometry(mat)
     tal=t2_tallies(cells)
+    if mesh:
+        tal.extend(t2_mesh_tallies(t2_mesh_filter()))
 
     st=openmc.Settings()
     st.run_mode='fixed source'
@@ -89,10 +116,17 @@ def run_t2(inp,batch,n_bat,mat,seed):
     return path6
 
 if __name__=="__main__":
+    mesh= "--mesh" in sys.argv
     if "--try"in sys.argv:
         b=10
         n=1000
         tag="_try"
+        p1=os.path.join(path1,"t2"+tag)
+        j1=os.path.join(OUT_DIR,"openmc_T2"+tag+".json")
+    elif "--x10" in sys.argv:
+        b=BATCH*10
+        n=N_BAT
+        tag="_x10"
         p1=os.path.join(path1,"t2"+tag)
         j1=os.path.join(OUT_DIR,"openmc_T2"+tag+".json")
     else:
@@ -101,9 +135,12 @@ if __name__=="__main__":
         tag=""
         p1=os.path.join(path1,"t2"+tag)
         j1=os.path.join(OUT_DIR,"openmc_T2"+tag+".json")
+    if mesh:
+        tag=tag+"_mesh"
+        p1=os.path.join(path1,"t2"+tag)
     mat=mater_water(sab=True)
     p2=os.path.join(path1,"t2"+tag)
-    p3=run_t2(p1,b,n,mat,SEED)
+    p3=run_t2(p1,b,n,mat,SEED,mesh=mesh)
     res={}
     for name,_,_,_ in T2_TALLIES:
         mean,se=tallies(p3,name)
@@ -115,6 +152,19 @@ if __name__=="__main__":
                    "cell_ids":(list(range(100,160))),
                    "faces":(TG.FACE_BOTTOM, TG.FACE_TOP, TG.FACE_SIDE),
                    }
+    if mesh:
+        for name,nuc,score,particle in MESH_TALLIES:
+            mean1,se1=tallies(p3,name)
+            res[name]={
+                "mean":mean1,
+                "se":se1,
+                "batch":b,
+                "particles":n,
+                "seed":SEED,
+                "mesh_lo":TG.MESH_LO,
+                "mesh_n":TG.MESH_N,
+                "mesh_h":TG.MESH_H,
+            }
     j2=os.path.join(OUT_DIR,"openmc_T2"+tag+".json")
     with open(j2,"w")as f:
         json.dump(res,f)
