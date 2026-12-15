@@ -309,7 +309,7 @@ def run_suite(mod, verbose=False):
         ("空隙（z = 1.6 在 1.3 和 2.0 之间，没有 cell）", lambda: mod.find_cell_all(gap, s2, 0.3, -0.7, 1.6, 0.0, 0.6, 0.8)),
         ("重叠（z = 1.6 同时在 1 号和 2 号里）", lambda: mod.find_cell_all(ovl, s2, 0.3, -0.7, 1.6, 0.0, 0.6, 0.8)),
         ("真空 cell 带材料", lambda: mod.Cell("-1 | +2", "water", 0.0, True)),
-        ("水以外的材料", lambda: mod.Cell("+1 & -2", "lead", 1.0, False)),
+        ("非真空 cell 没给材料名", lambda: mod.Cell("+1 & -2", None, 1.0, False)),
     ]
     for name, fn in stops:
         if not must_stop(fn):
@@ -389,7 +389,7 @@ WRONGS = [   # (名字, 你的代码里原来的样子, 改坏成的样子)
     ("W5 侧不按方向判",            'side=sense_of(surfs[s],x,y,z,u,v,w)',              'side=1'),
     ("W6 2 个 cell 也放过",        'assert len(hits) == 1',                            'assert len(hits) >= 1'),
     ("W7 用了保险却报没用",        'return find_cell_all(cells,surfs,x,y,z,u,v,w),True', 'return find_cell_all(cells,surfs,x,y,z,u,v,w),False'),
-    ("W8 材料不把关",              'assert mat=="water"',                              'assert True'),
+    ("W8 材料不把关",              'assert isinstance(mat,str) and mat!=""',            'assert True'),
 ]
 
 

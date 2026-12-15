@@ -215,9 +215,9 @@ def compare(ra, rb, N, names):
 
 
 # ---- 自检：在内存里改坏你的 transport3d.py ----
-_ALIVE = 'alive = collide(p, xs, hist, tal, nuclides, order, rng, implicit, k_hit, thermal, angle, gamma)'
+_ALIVE = 'alive = collide(p, xs, hist, tal, nuc, odr, rng, implicit, k_hit, thermal, angle, gamma)'
 _CELL_COLL = 'score_cell(ch, cell, s, p["wt"], xs)'
-_LOOKUP = 'xs = lookup_xs(nuclides, idx, p["E"], thermal)'
+_LOOKUP = 'xs = lookup_xs(nuc, idx, p["E"], thermal)'
 MUTANTS = [
     ("X1 穿面那段按 cell 记成 s", [('score_cell(ch, cell, d_surf, p["wt"], xs)', 'score_cell(ch, cell, s, p["wt"], xs)')], (False, True)),
     ("X2 碰撞分支按 cell 记账挪到 collide 之后", [(_CELL_COLL, 'pass'),

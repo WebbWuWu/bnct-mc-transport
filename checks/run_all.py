@@ -40,6 +40,7 @@ QUICK = [
     ("check_src_disk", "check_src_disk.py", "T2 S-1：盘源 sample_disk（⟨r²⟩=R²/2、r<R/2 占 1/4、χ²）+ cosⁿ 方向 sample_cosn_dir（⟨w⟩、⟨1/w⟩ → J/φ、χ²、单位向量、每次 2 个随机数；n=3 和 n=1）（带自检 5 个；12/5 加）"),
     ("check_mesh_split", "check_mesh_split.py", "体素 V-1：切段 split_mesh 手算 5 例（起点在格面上、掠射、斜穿棱）+ 随机 2 万段 Σℓ = ℓ、小段端点在所记格子里（带自检 3 个；几秒；12/6 加）"),
     ("check_V0",      "check_V0.py",     "体素 V-0：同种子开 / 关体素 cell 逐位，4.8 万格总和 = cell 总和、每层体素和 = 内环 + 外环（精确；带自检 3 个；约 3–5 分钟；12/6 加）"),
+    ("check_D0",      "check_D0.py",     "多材料 D-0：球和水同为 15 ppm 时逐位相同；球换 52.5 ppm / 密度 × 0.3 后中子、光子都真的变了（带自检 3 个；约 2 分钟；12/15 加）"),
 ]
 SLOW = [
     ("check_kerma",     "check_kerma.py",     "K0–K2：按核素 kerma（径迹）vs 碰撞估计 / 逐道 Q 值"),
