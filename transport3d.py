@@ -48,7 +48,7 @@ def add_cells(ch,c_sum,c_sq):
         c_sum["kerma"][name] += ch["kerma"][name]
         c_sq["kerma"][name]+= ch["kerma"][name]**2
         
-def track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh):
+def track_photon3d(g, hist, rng, pho,mats, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh):
     cell=g["cell"]
     surf_on=None
     while True:
@@ -62,7 +62,8 @@ def track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_su
                 ix, iy, iz = mesh_index(g["x"], g["y"], g["z"], mesh)
                 vh["Dg_t"][ix, iy, iz] += g["wt"] * g["E"]
             return 
-        sig = photon_sigma(pho, nuclides, g["E"])
+        nuc=mats[cells[cell].mat]["nuclides"]
+        sig = photon_sigma(pho, nuc, g["E"])
         s=-math.log(1-rng.random())/sig["tot"]
         mt = mu_tr(sig, g["E"], pho)
         d_surf=math.inf
@@ -106,7 +107,7 @@ def track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_su
                 g["u"],g["v"],g["w"]=rotate_dir(g["u"],g["v"],g["w"],mu,phi)
                 
             elif x<sig["pe"]+sig["incoh"]+sig["coh"]:#相干
-                elem=pick_coh_elem(pho,nuclides,g["E"],sig["coh"],rng)
+                elem=pick_coh_elem(pho,nuc,g["E"],sig["coh"],rng)
                 mu=sample_coh_mu(pho[elem],g["E"],rng)
                 phi=2*math.pi*rng.random()
                 g["u"],g["v"],g["w"]=rotate_dir(g["u"],g["v"],g["w"],mu,phi)
@@ -162,7 +163,7 @@ def track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_su
                 gtal["e_leak"][s_hit]=gtal["e_leak"].get(s_hit,0.0)+g["wt"]*g["E"]
                 return 
 
-def run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh):
+def run_photons3d(hist, rng, pho, mats, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh):
     for site in hist["gsites"]:
         assert "cell" in site, f"碰撞点 ({site['x']}, {site['y']}, {site['z']}) 没记 cell —— run_geom 里补 cell 的 if 是不是放在了 if not alive: break 后面"
         n=emit_photons(site,hist,rng)
@@ -173,7 +174,7 @@ def run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs,
             gtal["e_emit"] += g["wt"] * g["E"]
     while hist["pstack"]:
         g = hist["pstack"].pop()
-        track_photon3d(g, hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh)
+        track_photon3d(g, hist, rng, pho, mats, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh)
         
 def sample_disk(R,rng):
     xi1=rng.random()
@@ -257,13 +258,23 @@ def score_vox(vh,pieces,wt,xs):
         for name in xs["kerco"]:
             vh[name][ix, iy, iz] += wt * l * xs["kerco"][name]
 
-def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, src=None, implicit=False, thermal=None, angle=None, gamma=False,src_R=None,src_n=None,mesh=None):
+def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, src=None, implicit=False, thermal=None, angle=None, gamma=False,src_R=None,src_n=None,mesh=None,mats=None):
     assert len(order) == len(nuclides)
 
     for i in range(len(nuclides)):
         assert len(order[i]) == len(nuclides[i]["XS"])
         
     idx=prepare_nuclides(nuclides)
+    if mats==None:
+        dirc1={}
+        dirc1["nuclides"]=nuclides
+        dirc1["order"]=order
+        mats={}
+        mats["water"]=dirc1
+    for i,c in enumerate(cells):
+        assert c.is_void or c.mat in mats,"cell %d 的材料 %r 不在材料字典里（有的：%s）"%(i,c.mat,sorted(mats))
+    for name,m in mats.items():
+        assert [(n["name"],n["mts"]) for n in m["nuclides"]]==[(n["name"],n["mts"]) for n in nuclides],"材料 %s 的核素种类 / 顺序 / 反应道和 nuclides 不一样，计数会对错位"%name
     rng=lcg(seed)
     edges=None
     cdf=None
@@ -322,7 +333,9 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
         
         for step in range(Max):
             #M5 只有水；多材料时这里按 cells[cell].mat 选核素表
-            xs = lookup_xs(nuclides, idx, p["E"], thermal)
+            nuc=mats[cells[cell].mat]["nuclides"]
+            odr=mats[cells[cell].mat]["order"]
+            xs = lookup_xs(nuc, idx, p["E"], thermal)
             s=-math.log(1-rng.random())/xs["Sigma_t"]
             d_surf=math.inf
             s_hit=None
@@ -350,7 +363,7 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
                 surf_on=None
                 k_hit = min(int(p["z"]/dz), len(hist["D_H"]) - 1)
                 n_site = len(hist["gsites"])
-                alive = collide(p, xs, hist, tal, nuclides, order, rng, implicit, k_hit, thermal, angle, gamma)
+                alive = collide(p, xs, hist, tal, nuc, odr, rng, implicit, k_hit, thermal, angle, gamma)
                 if len(hist["gsites"]) > n_site:
                     hist["gsites"][-1]["cell"] = cell
                 if not alive:
@@ -379,7 +392,7 @@ def run_geom(N, seed, cells, surfs, nuclides, order, E_src, src_pos, d, NL=20, s
         else:
             tal["n_sd"] += 1
         if gamma:
-            run_photons3d(hist, rng, pho, nuclides, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh)
+            run_photons3d(hist, rng, pho,mats, cells, surfs, neighbors, cell_surfs, d, dz, NL, ch, gtal,vh,mesh)
         end_history(tal, hist, nuclides, NL)
         add_cells(ch, c_sum, c_sq)
         if mesh is not None:

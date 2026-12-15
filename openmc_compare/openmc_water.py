@@ -54,7 +54,7 @@ def water_total_tally(lst):
         ts.append(t_a)
     return ts
 
-def mater_water(sab=False):
+def mater_water(sab=False, sh_B=share_B, rho=rho_w, mat_name='water'):
     nuc_awr={}
     for name in nucs_w:
         path=os.path.join(fold,name+".h5")
@@ -65,18 +65,18 @@ def mater_water(sab=False):
     M_H=M_N*nuc_awr["H1"]
     M_O=M_N*nuc_awr["O16"]
     M_water=2*M_H+M_O
-    share_H=M_H*2/M_water*(1-share_B)
-    share_O=M_O/M_water*(1-share_B)
+    share_H=M_H*2/M_water*(1-sh_B)
+    share_O=M_O/M_water*(1-sh_B)
     frac={
         "H1":share_H,
         "O16":share_O,
-        "B10":share_B
+        "B10":sh_B
     }
-    wat=openmc.Material(name='water')
+    wat=openmc.Material(name=mat_name)
     wat.add_nuclide('H1',share_H,'wo')
     wat.add_nuclide('O16',share_O,'wo')
-    wat.add_nuclide('B10',share_B,'wo')
-    wat.set_density('g/cm3', rho_w)
+    wat.add_nuclide('B10',sh_B,'wo')
+    wat.set_density('g/cm3', rho)
     wat.temperature=294
     if sab:
         wat.add_s_alpha_beta("c_H_in_H2O")

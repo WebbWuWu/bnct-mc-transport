@@ -16,7 +16,7 @@ rho_w=0.998
 share_B=15e-6
 nucs_w=["H1","O16","B10"]
 
-def build_water(E_keep):
+def build_water(E_keep, sh_B=share_B, rho=rho_w):
     '''返回 (nuclides, order)，和 run_slab 的两个参数一一对应'''
     stodic={}
     for nuc in nucs_w:
@@ -36,12 +36,12 @@ def build_water(E_keep):
     M_H=M_N*stodic["H1"]["awr"]
     M_O=M_N*stodic["O16"]["awr"]
     M_water=2*M_H+M_O
-    share_H=M_H*2/M_water*(1-share_B)
-    share_O=M_O/M_water*(1-share_B)
+    share_H=M_H*2/M_water*(1-sh_B)
+    share_O=M_O/M_water*(1-sh_B)
     frac={
         "H1":share_H,
         "O16":share_O,
-        "B10":share_B
+        "B10":sh_B
     }
         # [Claude assert] 抓：漏乘 (1 − 硼份额)、硼份额加错地方 —— OpenMC 用 'wo' 会把总和悄悄归一化成 1，两边的数密度就对不上
     assert abs(sum(frac.values()) - 1.0) < 1e-14, \
@@ -59,7 +59,7 @@ def build_water(E_keep):
                 mts1.append(mts[i])
                 XS1.append(XS[i])
                 Q1.append(Q[i])
-        dens=frac[nuc]*rho_w*N_A/(awr*M_N) 
+        dens=frac[nuc]*rho*N_A/(awr*M_N) 
         kT=load_kT(nuc,T)
         dirc={
                     "E":E,
@@ -81,9 +81,21 @@ def build_water(E_keep):
     dens_of = {n["name"]: n["dens"] for n in nuclides}
     assert abs(dens_of["H1"] / dens_of["O16"] - 2.0) < 1e-12, \
         "N_H / N_O = %.15g，水里应正好是 2" % (dens_of["H1"] / dens_of["O16"])
-    assert abs(dens_of["H1"] / 6.672e22 - 1) < 1e-3 and abs(dens_of["B10"] / 9.003e17 - 1) < 1e-3, \
-        "数密度和 4-1、4-2 手算差超过 0.1%%：N_H = %.5e（手算 6.672e22），N_B10 = %.5e（手算 9.003e17）" % (dens_of["H1"], dens_of["B10"])
+    ref_H = 6.672e22 * (rho / rho_w) * (1 - sh_B) / (1 - share_B)
+    ref_B = 9.003e17 * (rho / rho_w) * (sh_B / share_B)
+    assert abs(dens_of["H1"] / ref_H - 1) < 1e-3 and abs(dens_of["B10"] / ref_B - 1) < 1e-3, \
+        "数密度和手算差超过 0.1%%：N_H = %.5e（应 %.5e），N_B10 = %.5e（应 %.5e）" % (dens_of["H1"], ref_H, dens_of["B10"], ref_B)
     return nuclides,order
+
+def build_materials(E_keep,spec):
+    mats={}
+    for name,(a,b) in spec.items():
+        dic={}
+        nuclides,order=build_water(E_keep,a,b)
+        dic["nuclides"]=nuclides
+        dic["order"]=order
+        mats[name]=dic
+    return mats
 
 if __name__ == "__main__":
     edges,shares=kur_table()

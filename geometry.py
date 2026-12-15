@@ -213,7 +213,7 @@ class Cell:
         if is_void==True:
             assert mat is None,"cell=%s真空里没有材料"%self.text
         else:
-            assert mat=="water","cell%s的材料只能是 water（M5 只允许水），读到%s"%(self.text,self.mat)
+            assert isinstance(mat,str) and mat!="","cell %s 不是真空，必须给材料名（一个字符串），读到 %r"%(self.text,mat)
     def contains(self,surfs,x,y,z,u,v,w):
         return self.region.value(surfs,x,y,z,u,v,w)
 
