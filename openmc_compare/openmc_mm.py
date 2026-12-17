@@ -6,6 +6,7 @@
 #
 #  WSL：python openmc_compare/openmc_mm.py D1 --try          试通（1 万条）
 #       python openmc_compare/openmc_mm.py D1 --mesh         正式，带体素
+#       python openmc_compare/openmc_mm.py D1 --mesh --x10   1 亿条，带体素（12/17 加，切片图用）
 #       python openmc_compare/openmc_mm.py D2                正式
 #       python openmc_compare/openmc_mm.py D0                对照：球也是 15 ppm
 #  存：outputs/openmc_mm_<D0/D1/D2>[_try][_mesh].json（计数名沿用 T2 的）
@@ -80,6 +81,9 @@ if __name__ == "__main__":
     assert case in SPEC, "第一个参数要是 D0 / D1 / D2，读到 %r" % case
     mesh = "--mesh" in sys.argv
     b, n, tag = (10, 1000, "_try") if "--try" in sys.argv else (BATCH, N_BAT, "")
+    if "--x10" in sys.argv:                     # 12/17 Claude 加：1 亿条（切片图用，光子每格才够；理由见 check_D1vox.py 文件头）
+        assert "--try" not in sys.argv, "--x10 和 --try 不能一起用"
+        b, tag = BATCH * 10, "_x10"
     if mesh:
         tag += "_mesh"
     mats = {name: mater_water(sab=True, sh_B=sB, rho=r, mat_name=name) for name, (sB, r) in SPEC[case].items()}

@@ -7,10 +7,11 @@
 #  用法（PowerShell，openmc 环境，在 my_code 下）：
 #        python explore\mm_seeds.py D1 --try          试通：300 条，打印用时，不存
 #        python explore\mm_seeds.py D1 7001 7040      D-1（球 52.5 ppm），带体素
+#        python explore\mm_seeds.py D1b 7501 7660    12/17 加：D-1 的第二批独立种子（复判用，理由见 check_D1vox.py 文件头）
 #        python explore\mm_seeds.py D2 8001 8040      D-2（球密度 × 0.3），不带体素
 #        python explore\mm_seeds.py D0 9001 9040      对照：球也是 15 ppm（算「B10 kerma 变成几倍」用），不带体素
 #  最后可以加 --proc 6 改进程数（默认 8）。存好的种子会跳过：断了就把同一条命令再跑一遍。
-#  存：outputs\mm_<D0/D1/D2>_N20000_s<种子>.npz（不进仓库）。
+#  存：outputs\mm_<D0/D1/D1b/D2>_N20000_s<种子>.npz（不进仓库）。
 # ============================================================
 import os, sys, json, time
 
@@ -23,7 +24,7 @@ for _p in (ROOT, os.path.join(ROOT, "openmc_compare"), HERE):
 import numpy as np
 
 N_SEED = 20000
-CASES = {"D0": ("SPEC_SAME", 9001, 9160, False), "D1": ("SPEC_D1", 7001, 7160, True), "D2": ("SPEC_D2", 8001, 8160, False)}
+CASES = {"D0": ("SPEC_SAME", 9001, 9160, False), "D1": ("SPEC_D1", 7001, 7160, True), "D1b": ("SPEC_D1", 7501, 7660, True), "D2": ("SPEC_D2", 8001, 8160, False)}
 _G = {}
 
 
@@ -82,7 +83,7 @@ if __name__ == "__main__":
         nproc = int(args[i + 1])
         del args[i:i + 2]
     case = args[0]
-    assert case in CASES, "第一个参数要是 D0 / D1 / D2，读到 %r" % case
+    assert case in CASES, "第一个参数要是 D0 / D1 / D1b / D2，读到 %r" % case
     if "--try" in args:
         init(case)
         t0 = time.time()
